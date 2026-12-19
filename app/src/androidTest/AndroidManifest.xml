@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Components of the *test APK* (package com.shortcutbridge.test). It acts as an independent
+     shortcut publisher whose shortcut target is NOT exported, mirroring ChatGPT's AssistantActivity. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="com.shortcutbridge.probe.ProbePublisherActivity"
+            android:exported="true"
+            android:label="SB Probe"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name="com.shortcutbridge.probe.ProbeTargetActivity"
+            android:exported="false"
+            android:label="SB Probe Target" />
+    </application>
+</manifest>
