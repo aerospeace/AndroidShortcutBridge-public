@@ -174,8 +174,8 @@ real devices and third-party apps are in [docs/MANUAL_TESTS.md](docs/MANUAL_TEST
 
 CI (`.github/workflows/build-debug-apk.yml`) runs unit tests, lint, a debug build and instrumentation
 tests (API 29 and 36 emulators) on pushes and pull requests to any branch. It uploads reports
-and a debug APK as workflow artifacts. Once release signing is configured, successful pushes to
-`main` publish a signed APK as a GitHub Release; see [docs/RELEASING.md](docs/RELEASING.md).
+as workflow artifacts. Once release signing is configured, pushing a version tag such as `v1.0.0`
+publishes a signed APK as a GitHub Release; see [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Reusable integration skill
 

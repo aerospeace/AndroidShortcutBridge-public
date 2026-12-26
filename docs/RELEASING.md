@@ -1,10 +1,11 @@
 # CI and releasing
 
 The Android CI workflow runs unit tests, Android lint, a debug build and API 29/36 emulator tests
-on pushes and pull requests to any branch. It uploads the debug APK and reports as Actions
-artifacts. A successful **push to `main`** also builds a signed, non-debuggable release APK and
-publishes `shortcut-bridge.apk` to a GitHub Release tagged `build-<run number>-<attempt>`.
-Manual runs and `dev` do not publish. CI must be enabled and `main` should require these checks
+on pushes and pull requests to any branch. It uploads the reports, but no
+APK, as Actions artifacts. Pushing a **version tag** such as `v1.0.0` also builds a signed,
+non-debuggable release APK and publishes `shortcut-bridge.apk` to a GitHub Release for that tag.
+The workflow keeps only the latest APK artifact, for 7 days; GitHub Releases are not affected.
+Branch pushes and manual runs do not publish. CI must be enabled and `main` should require these checks
 before merging; configure branch protection or rulesets in GitHub.
 
 ## One-time release setup
@@ -55,9 +56,9 @@ Configure these Actions **variables** (not secrets):
 The workflow run number advances on new runs, including PRs and `dev`. A rerun keeps the same
 version code; start a new run for a new update. Recreating the workflow or moving repositories can
 reset the sequence: check release history and adjust the offset upward before publishing. Avoid
-rerunning old `main` runs because they can publish an older build as the latest release.
+rerunning old tag runs because they can publish an older build as the latest release.
 
-Once configured, a push to `main` starts the workflow. Verify the run, release asset, application
+Once configured, push a version tag to publish. Verify the run, release asset, application
 ID, version code and certificate fingerprint before distributing it. A release signed with a
 different key requires uninstalling the old app first; this may delete its data. A local debug APK
 uses a different debug key unless explicitly configured otherwise.
