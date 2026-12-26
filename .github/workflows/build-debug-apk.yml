@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   checks:
-    name: Unit tests, lint and debug APK
+    name: Unit tests, lint and debug build
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -26,13 +26,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Run checks
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
-      - name: Upload debug APK
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: shortcut-bridge-debug
-          overwrite: true
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
       - name: Upload test and lint reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -82,7 +75,7 @@ jobs:
 
   release:
     name: Build signed release
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [checks, instrumentation]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -98,6 +91,12 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Validate release tag
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tags must look like v1.2.3."
+            exit 1
+          fi
       - name: Restore signing key and set version
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
@@ -115,7 +114,7 @@ jobs:
           echo "ANDROID_SIGNING_STORE_FILE=$RUNNER_TEMP/shortcut-bridge.p12" >> "$GITHUB_ENV"
           echo "RELEASE_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
       - name: Build signed release APK
-        run: ./gradlew --no-daemon assembleRelease -PappVersionCode="$RELEASE_VERSION_CODE" -PappVersionName="build-$GITHUB_RUN_NUMBER"
+        run: ./gradlew --no-daemon assembleRelease -PappVersionCode="$RELEASE_VERSION_CODE" -PappVersionName="${GITHUB_REF_NAME#v}"
       - name: Verify APK identity and signature
         run: |
           set -euo pipefail
@@ -143,6 +142,7 @@ jobs:
           overwrite: true
           path: dist/shortcut-bridge.apk
           if-no-files-found: error
+          retention-days: 7
 
   publish:
     name: Publish GitHub release
@@ -159,10 +159,41 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" \
+          gh release create "$GITHUB_REF_NAME" \
             dist/shortcut-bridge.apk \
             --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "Build ${GITHUB_RUN_NUMBER}" \
+            --verify-tag \
+            --title "Shortcut Bridge ${GITHUB_REF_NAME#v}" \
             --notes "Signed release APK from commit ${GITHUB_SHA}." \
             --latest
+
+  prune-artifacts:
+    name: Keep only the latest APK artifact
+    needs: publish
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete APK artifacts from older runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_PATTERN: '^shortcut-bridge-(debug|release)$'
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired | not) | select(.name | test(env.ARTIFACT_PATTERN)) | [.id, .workflow_run.id, .name] | @tsv' \
+            > "$RUNNER_TEMP/artifacts.tsv"
+          if ! cut -f2 "$RUNNER_TEMP/artifacts.tsv" | grep -Fxq "$GITHUB_RUN_ID"; then
+            echo "::notice::This run has no matching artifact, so older ones are kept."
+            exit 0
+          fi
+          # Only older runs: re-running an old tag must not delete a newer build.
+          while IFS=$'\t' read -r id run_id name; do
+            if (( run_id < GITHUB_RUN_ID )); then
+              echo "Deleting $name from run $run_id"
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" ||
+                echo "::warning::Could not delete artifact $id"
+            fi
+          done < "$RUNNER_TEMP/artifacts.tsv"
